@@ -1,7 +1,7 @@
 // Service Worker: speichert die App beim ersten Laden und liefert sie danach auch ohne Internet.
-// Bei Änderungen an der App die Versionsnummer erhöhen (kiosk-v11 -> kiosk-v12).
+// Bei Änderungen an der App die Versionsnummer erhöhen (kiosk-v12 -> kiosk-v13).
 // Bilder liegen in einem eigenen Speicher (kiosk-img) und bleiben bei App-Updates erhalten.
-var V = "kiosk-v11", IMG = "kiosk-img";
+var V = "kiosk-v12", IMG = "kiosk-img";
 var CORE = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "shops/demo.json"];
 
 self.addEventListener("install", function (e) {
@@ -19,6 +19,10 @@ self.addEventListener("activate", function (e) {
 // Zuerst aus dem Zwischenspeicher, im Hintergrund aktualisieren
 self.addEventListener("fetch", function (e) {
   if (e.request.method !== "GET") return;
+  var u = new URL(e.request.url);
+  // Server-Abfragen (Supabase) und Werkzeug-Seiten nie zwischenspeichern
+  if (u.origin !== location.origin && !/fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) return;
+  if (/\/(admin|import|bilder)\.html$/.test(u.pathname)) return;
   var cn = /\/images\//.test(e.request.url) ? IMG : V;
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then(function (hit) {
