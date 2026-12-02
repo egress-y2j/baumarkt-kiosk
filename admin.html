@@ -20,6 +20,7 @@ table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--li
 </form>
 <div id="app" hidden>
   <div class="bar"><label>Laden: <select id="shop"></select></label><button id="rf">Aktualisieren</button><button id="lo">Abmelden</button><span id="st" class="mute"></span></div>
+  <p id="who"></p>
   <h2>Geräte</h2><div class="scroll"><table id="dev"></table></div>
   <h2>Feedback</h2><div class="scroll"><table id="fbs"></table></div>
   <h2>Letzte Kommentare</h2><div class="scroll"><table id="cmt"></table></div>
@@ -41,8 +42,13 @@ function login(){$("msg").textContent="";
 function out(){TOK=null;try{sessionStorage.removeItem("tok")}catch(e){}$("app").hidden=true;$("login").hidden=false}
 function load(){
   Promise.all([get("devices?select=*&order=shop,device"),get("feedback?select=*&order=occurred_at.desc&limit=1000"),get("searches?select=shop,term,results,occurred_at&order=occurred_at.desc&limit=3000"),get("newsletter?select=shop,email,occurred_at&order=occurred_at.desc&limit=2000")])
-  .then(function(r){D={dev:r[0],fb:r[1],se:r[2],nl:r[3]};$("login").hidden=true;$("app").hidden=false;shops();draw();$("st").textContent="Stand: "+new Date().toLocaleTimeString("de-AT")})
+  .then(function(r){D={dev:r[0],fb:r[1],se:r[2],nl:r[3]};$("login").hidden=true;$("app").hidden=false;shops();draw();who();$("st").textContent="Stand: "+new Date().toLocaleTimeString("de-AT")+" · geladen: "+D.dev.length+" Geräte, "+D.fb.length+" Feedbacks, "+D.se.length+" Suchen, "+D.nl.length+" Newsletter"})
   .catch(function(e){if(e!==0){$("login").hidden=false;$("msg").textContent="Daten konnten nicht geladen werden ("+e+"). Wurde das SQL-Skript ausgeführt und die E-Mail als Admin eingetragen?"}})}
+function who(){var e="";try{e=JSON.parse(atob(TOK.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))).email||""}catch(x){}
+  fetch(SB_URL+"/rest/v1/rpc/is_admin",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+TOK,"Content-Type":"application/json"},body:"{}"})
+  .then(function(r){return r.json()}).then(function(a){$("who").innerHTML=a===true?'Angemeldet als <b>'+esc(e)+'</b> · Admin-Rechte: ja':
+    '<span class="err">Angemeldet als <b>'+esc(e)+'</b>, aber diese Adresse steht nicht in der Tabelle „admins“, deshalb siehst du keine Daten. Im Supabase SQL Editor ausführen:<br><code>insert into public.admins (email) values (\''+esc(e)+'\') on conflict do nothing;</code></span>'})
+  .catch(function(){$("who").textContent="Admin-Status konnte nicht geprüft werden (läuft das SQL-Skript ohne Fehler?)."})}
 function shops(){var s={},cur=$("shop").value;["dev","fb","se","nl"].forEach(function(k){D[k].forEach(function(r){s[r.shop]=1})});
   $("shop").innerHTML='<option value="">Alle</option>'+Object.keys(s).sort().map(function(x){return '<option>'+esc(x)+'</option>'}).join("");$("shop").value=cur}
 function flt(a){var s=$("shop").value;return s?a.filter(function(r){return r.shop===s}):a}

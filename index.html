@@ -98,7 +98,7 @@ textarea{min-height:150px;resize:none}
 <script>
 // Einstellungen (zum Testen kürzer setzen)
 var SB_URL = "https://kjoqtccecospahscayrp.supabase.co", SB_KEY = "sb_publishable_tGsDv7OUflNwMVX0c46p6g_u7V8-pfT";   // Server (URL leer lassen = App ohne Server)
-var VERSION = "v12", IDLE_RESET = 45000, PIN = "1234";   // nach 45 s ohne Berührung zurück zur Startseite
+var VERSION = "v13", IDLE_RESET = 45000, PIN = "1234";   // nach 45 s ohne Berührung zurück zur Startseite
 
 var T = {
  de:{back:"Zurück",home:"Start",welcome:"Wie können wir helfen?",hSub:"Tippen Sie auf eine Kachel.",
@@ -152,13 +152,13 @@ function aisleBox(g){var a=AIS[g];if(!a||(!a.d&&!a.i))return "";var dd=(L==="en"
 function preload(){var u=[],k=0;PRODS.forEach(function(p){if(p[6])u.push(img(p[6]))});Object.keys(AIS).forEach(function(g){if(AIS[g].i)u.push(img(AIS[g].i))});
   function nx(){if(k>=u.length)return;var im=new Image();im.onload=im.onerror=nx;im.src=u[k++]}
   setTimeout(function(){nx();nx();nx()},1500)}
-var DEV=(new URLSearchParams(location.search).get("device")||"unbekannt").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,60)||"unbekannt",LAST_TOUCH=null,BAT={},tSe,LASTQ="",flushing=false;
+var DEV=(new URLSearchParams(location.search).get("device")||"unbekannt").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,60)||"unbekannt",LAST_TOUCH=null,BAT={},tSe,LASTQ="",flushing=false,NEWV=false,SRV="";
 function uid(){return (window.crypto&&crypto.randomUUID)?crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,function(c){var r=Math.random()*16|0;return (c==="x"?r:(r&3|8)).toString(16)})}
 function queue(){try{return JSON.parse(localStorage.getItem("q")||"[]")}catch(e){return []}}
 function saveQ(a){try{localStorage.setItem("q",JSON.stringify(a.slice(-500)))}catch(e){}}
 function send(table,row){if(!SB_URL)return;row.occurred_at=new Date().toISOString();var a=queue();a.push({t:table,d:row});saveQ(a);flush()}
 function post(path,body){var ac=new AbortController(),to=setTimeout(function(){ac.abort()},10000);
-  return fetch(SB_URL+"/rest/v1/"+path,{method:"POST",headers:{"apikey":SB_KEY,"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify(body),signal:ac.signal}).then(function(r){clearTimeout(to);return r},function(e){clearTimeout(to);throw e})}
+  return fetch(SB_URL+"/rest/v1/"+path,{method:"POST",headers:{"apikey":SB_KEY,"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify(body),signal:ac.signal}).then(function(r){clearTimeout(to);SRV=r.status+" ("+path+")";return r},function(e){clearTimeout(to);SRV="Netzwerkfehler ("+path+")";throw e})}
 function flush(){if(!SB_URL||flushing)return;var a=queue();if(!a.length)return;flushing=true;
   post(a[0].t,a[0].d).then(function(r){
     if(r.ok||r.status===409||r.status===400){var q=queue();q.shift();saveQ(q);flushing=false;flush()}
@@ -265,7 +265,7 @@ function finish(withMail){
 // Auto-Reset und Ruhemodus
 function activity(){
   clearTimeout(tReset);
-  tReset = setTimeout(function(){if(!$("#admin").classList.contains("on")&&V.n!=="home"){FB={};go("home")}},IDLE_RESET);
+  tReset = setTimeout(function(){if($("#admin").classList.contains("on"))return;if(NEWV){location.reload();return}if(V.n!=="home"){FB={};go("home")}},IDLE_RESET);
 }
 // Bildschirm anlassen (Wake Lock), wird beim Zurückkehren in die App erneut angefordert
 function keepAwake(){try{if("wakeLock" in navigator)navigator.wakeLock.request("screen").catch(function(){})}catch(e){}}
@@ -286,7 +286,7 @@ function openPin(){
   $("#adminBox").innerHTML='<h2>'+t("pinT")+'</h2><p><input type="password" id="pin" inputmode="numeric" placeholder="'+t("pinP")+'"></p><p id="perr" style="color:var(--bad);min-height:1.4em"></p><button class="btn" onclick="checkPin()">'+t("open")+'</button> <button class="btn alt" onclick="closeAdmin()">'+t("close")+'</button>'+ver();
   $("#admin").classList.add("on");
 }
-function ver(){return '<p class="mute" style="margin:20px 0 0;font-size:15px">'+esc((SHOP.name||"Kiosk")+" "+VERSION+" · "+DEV)+'</p>'}
+function ver(){return '<p class="mute" style="margin:20px 0 0;font-size:15px">'+esc((SHOP.name||"Kiosk")+" "+VERSION+" · "+DEV)+(SB_URL?'<br>Server: '+esc(SRV||"noch keine Antwort"):"")+'</p>'}
 function closeAdmin(){$("#admin").classList.remove("on");activity()}
 function checkPin(){if($("#pin").value!==PIN){$("#perr").textContent=t("wrong");return}showStats()}
 function showStats(){
@@ -297,7 +297,9 @@ function showStats(){
 }
 
 activity();loadShop();keepAwake();setTimeout(beat,3000);setInterval(beat,120000);setInterval(flush,60000);window.addEventListener("online",function(){flush();beat()});flush();
-if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}
+if("serviceWorker" in navigator){var hadCtl=!!navigator.serviceWorker.controller,reloaded=false;
+navigator.serviceWorker.addEventListener("controllerchange",function(){if(!hadCtl||reloaded)return;reloaded=true;NEWV=true;if(V.n==="home")location.reload()});
+window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}
 </script>
 </body>
 </html>
