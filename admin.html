@@ -24,6 +24,7 @@ table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--li
   <h2>Geräte</h2><div class="scroll"><table id="dev"></table></div>
   <h2>Feedback</h2><div class="scroll"><table id="fbs"></table></div>
   <h2>Letzte Kommentare</h2><div class="scroll"><table id="cmt"></table></div>
+  <h2>Beliebteste Produkte (letzte 30 Tage)</h2><div class="scroll"><table id="top"></table></div>
   <h2>Suchbegriffe</h2><div class="scroll"><table id="srch"></table></div>
   <h2>Newsletter-Anmeldungen</h2><p id="nlc"></p><button id="csv">Als CSV herunterladen</button>
 </div>
@@ -42,20 +43,26 @@ function login(){$("msg").textContent="";
 function out(){TOK=null;try{sessionStorage.removeItem("tok")}catch(e){}$("app").hidden=true;$("login").hidden=false}
 function load(){
   Promise.all([get("devices?select=*&order=shop,device"),get("feedback?select=*&order=occurred_at.desc&limit=1000"),get("searches?select=shop,term,results,occurred_at&order=occurred_at.desc&limit=3000"),get("newsletter?select=shop,email,occurred_at&order=occurred_at.desc&limit=2000")])
-  .then(function(r){D={dev:r[0],fb:r[1],se:r[2],nl:r[3]};$("login").hidden=true;$("app").hidden=false;shops();draw();who();$("st").textContent="Stand: "+new Date().toLocaleTimeString("de-AT")+" · geladen: "+D.dev.length+" Geräte, "+D.fb.length+" Feedbacks, "+D.se.length+" Suchen, "+D.nl.length+" Newsletter"})
+  .then(function(r){D={dev:r[0],fb:r[1],se:r[2],nl:r[3]};$("login").hidden=true;$("app").hidden=false;shops();draw();who();loadTop();$("st").textContent="Stand: "+new Date().toLocaleTimeString("de-AT")+" · geladen: "+D.dev.length+" Geräte, "+D.fb.length+" Feedbacks, "+D.se.length+" Suchen, "+D.nl.length+" Newsletter"})
   .catch(function(e){if(e!==0){$("login").hidden=false;$("msg").textContent="Daten konnten nicht geladen werden ("+e+"). Wurde das SQL-Skript ausgeführt und die E-Mail als Admin eingetragen?"}})}
 function who(){var e="";try{e=JSON.parse(atob(TOK.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))).email||""}catch(x){}
   fetch(SB_URL+"/rest/v1/rpc/is_admin",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+TOK,"Content-Type":"application/json"},body:"{}"})
   .then(function(r){return r.json()}).then(function(a){$("who").innerHTML=a===true?'Angemeldet als <b>'+esc(e)+'</b> · Admin-Rechte: ja':
     '<span class="err">Angemeldet als <b>'+esc(e)+'</b>, aber diese Adresse steht nicht in der Tabelle „admins“, deshalb siehst du keine Daten. Im Supabase SQL Editor ausführen:<br><code>insert into public.admins (email) values (\''+esc(e)+'\') on conflict do nothing;</code></span>'})
   .catch(function(){$("who").textContent="Admin-Status konnte nicht geprüft werden (läuft das SQL-Skript ohne Fehler?)."})}
+function loadTop(){
+  fetch(SB_URL+"/rest/v1/rpc/top_products",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+TOK,"Content-Type":"application/json"},body:JSON.stringify({p_shop:$("shop").value||null,p_days:30})})
+  .then(function(r){if(r.status===401){out();throw 0}if(!r.ok)throw r.status;return r.json()})
+  .then(function(a){var h='<tr><th>#</th><th>Produkt</th><th>Laden</th><th>Klicks</th></tr>';a.forEach(function(x,i){h+='<tr><td>'+(i+1)+'</td><td>'+esc(x.product)+'</td><td>'+esc(x.shop)+'</td><td>'+esc(x.clicks)+'</td></tr>'});
+    $("top").innerHTML=a.length?h:'<tr><td class="mute">Noch keine Produktklicks.</td></tr>'})
+  .catch(function(e){if(e!==0)$("top").innerHTML='<tr><td class="err">Noch nicht eingerichtet ('+e+'): bitte supabase-update-v14.sql im SQL Editor ausführen.</td></tr>'})}
 function shops(){var s={},cur=$("shop").value;["dev","fb","se","nl"].forEach(function(k){D[k].forEach(function(r){s[r.shop]=1})});
   $("shop").innerHTML='<option value="">Alle</option>'+Object.keys(s).sort().map(function(x){return '<option>'+esc(x)+'</option>'}).join("");$("shop").value=cur}
 function flt(a){var s=$("shop").value;return s?a.filter(function(r){return r.shop===s}):a}
 function draw(){
-  var h='<tr><th>Laden</th><th>Gerät</th><th>Status</th><th>Zuletzt gemeldet</th><th>Letzte Nutzung</th><th>Version</th><th>Akku</th><th>Warteschlange</th></tr>';
+  var h='<tr><th>Laden</th><th>Gerät</th><th>Status</th><th>Zuletzt gemeldet</th><th title="Letzte Berührung des Bildschirms (Tippen oder Tastatur), höchstens 2 Minuten verzögert">Letzte Nutzung</th><th>Version</th><th>Akku</th><th>Warteschlange</th><th></th></tr>';
   flt(D.dev).forEach(function(d){var m=(Date.now()-new Date(d.last_seen))/60000,c=m<10?["var(--ok)","online"]:m<30?["var(--mid)","verspätet"]:["var(--bad)","offline"];
-    h+='<tr><td>'+esc(d.shop)+'</td><td>'+esc(d.device)+'</td><td><span class="b" style="background:'+c[0]+'">'+c[1]+'</span></td><td>'+ago(d.last_seen)+'</td><td>'+ago(d.last_touch)+'</td><td>'+esc(d.app_version)+'</td><td>'+(d.battery==null?"–":d.battery+" %"+(d.charging?" ⚡":""))+'</td><td>'+(d.queued==null?"–":d.queued)+'</td></tr>'});
+    h+='<tr><td>'+esc(d.shop)+'</td><td>'+esc(d.device)+'</td><td><span class="b" style="background:'+c[0]+'">'+c[1]+'</span></td><td>'+ago(d.last_seen)+'</td><td>'+ago(d.last_touch)+'</td><td>'+esc(d.app_version)+'</td><td>'+(d.battery==null?"–":d.battery+" %"+(d.charging?" ⚡":""))+'</td><td>'+(d.queued==null?"–":d.queued)+'</td><td><button data-s="'+esc(d.shop)+'" data-d="'+esc(d.device)+'">Entfernen</button></td></tr>'});
   $("dev").innerHTML=h;
   var f=flt(D.fb),q=[["rating_visit","Gesamtzufriedenheit"],["rating_range","Produktauswahl"],["rating_service","Service"]];
   h='<tr><th>Frage</th><th>🙂 gut</th><th>😐 geht so</th><th>🙁 schlecht</th><th>Antworten</th></tr>';
@@ -71,7 +78,11 @@ function draw(){
   var L=function(o){return Object.keys(o).sort(function(a,b){return o[b]-o[a]}).slice(0,15).map(function(k){return esc(k)+" ("+o[k]+")"}).join("<br>")||"–"};
   $("srch").innerHTML='<tr><th>Häufigste Suchen</th><th>Suchen ohne Treffer</th></tr><tr><td>'+L(top)+'</td><td>'+L(none)+'</td></tr>';
   $("nlc").textContent=flt(D.nl).length+" Anmeldungen"}
-$("go").onclick=login;$("rf").onclick=load;$("lo").onclick=out;$("shop").onchange=draw;
+$("go").onclick=login;$("rf").onclick=load;$("lo").onclick=out;$("shop").onchange=function(){draw();loadTop()};
+$("dev").onclick=function(e){var b=e.target.closest("button[data-d]");if(!b)return;var s=b.dataset.s,d=b.dataset.d;
+  if(!confirm("Gerät „"+d+"“ ("+s+") aus der Liste entfernen?\nEs erscheint wieder, sobald sich das Tablet meldet."))return;
+  fetch(SB_URL+"/rest/v1/devices?shop=eq."+encodeURIComponent(s)+"&device=eq."+encodeURIComponent(d),{method:"DELETE",headers:{apikey:SB_KEY,Authorization:"Bearer "+TOK,Prefer:"return=minimal"}})
+  .then(function(r){if(r.status===401){out();return}if(!r.ok){alert("Löschen nicht möglich ("+r.status+").");return}load()}).catch(function(){alert("Server nicht erreichbar.")})};
 $("csv").onclick=function(){var t="E-Mail;Laden;Datum\r\n"+flt(D.nl).map(function(r){return [r.email,r.shop,r.occurred_at].map(function(x){return '"'+String(x).replace(/"/g,'""')+'"'}).join(";")}).join("\r\n");
   var a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\uFEFF"+t],{type:"text/csv"}));a.download="newsletter.csv";a.click()};
 try{TOK=sessionStorage.getItem("tok")}catch(e){}if(TOK)load();setInterval(function(){if(TOK)load()},60000);

@@ -14,7 +14,7 @@ button.p{background:#ffc400;border-color:#ffc400;color:#1f2a30;font-weight:600}b
 .g{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}@media(max-width:600px){.g{grid-template-columns:1fr}}
 </style></head><body>
 <h1>Kiosk-Daten erstellen</h1>
-<p>Excel-Tabelle als <b>CSV UTF-8</b> speichern, hier auswählen, prüfen lassen und die fertige JSON-Datei herunterladen. Die Datei bleibt auf deinem Rechner, es wird nichts hochgeladen. Die Kategorien „Saisonal“ (ganz vorne) und „Aktionen“ (ganz hinten) werden automatisch einsortiert.</p>
+<p>Excel-Tabelle als <b>CSV UTF-8</b> speichern, hier auswählen, prüfen lassen und die fertige JSON-Datei herunterladen. Die Datei bleibt auf deinem Rechner, es wird nichts hochgeladen. Die Kategorien „Saisonal“ (ganz vorne) und „Aktionen“ (an zweiter Stelle) werden automatisch einsortiert.</p>
 <button id="tpl">Vorlage (CSV) herunterladen</button>
 <div class="g">
 <div><label for="id">Laden-Kennung (nur a–z, 0–9, Bindestrich)</label><input id="id" value="baumarkt-muster"></div>
@@ -72,7 +72,7 @@ function build(text,text2){
     prods.forEach(function(p){if(p.image){used[p.image]=1;if(!have2[p.image])W.push("Bild fehlt: "+p.image+" ("+p.name+")")}});
     ais.forEach(function(a){if(a.image){used[a.image]=1;if(!have2[a.image])W.push("Bild fehlt: "+a.image+" (Gang "+a.aisle+")")}});
     Object.keys(have2).forEach(function(n){if(!used[n])W.push("Bild wird nicht verwendet: "+n)})}
-  var rk=function(n){n=n.toLowerCase();return n==="saisonal"?0:n==="aktionen"?2:1};cats=cats.map(function(c,i){return [c,i]}).sort(function(a,b){return rk(a[0].name)-rk(b[0].name)||a[1]-b[1]}).map(function(x){return x[0]});
+  var rk=function(n){n=n.toLowerCase();return n==="saisonal"?0:n==="aktionen"?1:2};cats=cats.map(function(c,i){return [c,i]}).sort(function(a,b){return rk(a[0].name)-rk(b[0].name)||a[1]-b[1]}).map(function(x){return x[0]});
   var hex=$("ac").value,l=(parseInt(hex.substr(1,2),16)*.299+parseInt(hex.substr(3,2),16)*.587+parseInt(hex.substr(5,2),16)*.114);
   return {E:E,W:W,D:{name:$("nm").value.trim(),logo:$("lg").value.trim(),accent:hex,accentText:l>150?"#1f2a30":"#ffffff",categories:cats,products:prods,aisles:ais}}}
 function fmt(D){var L=function(a){return a.map(function(x){return "  "+JSON.stringify(x)}).join(",\n")};

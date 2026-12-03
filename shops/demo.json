@@ -5,13 +5,13 @@
  "accentText": "#1f2a30",
  "categories": [
   {"name":"Saisonal","name_en":"Seasonal","icon":"❄️"},
+  {"name":"Aktionen","name_en":"Special Offers","icon":"🏷️"},
   {"name":"Werkzeug","name_en":"Tools","icon":"🔨"},
   {"name":"Farben & Lacke","name_en":"Paint & Varnish","icon":"🎨"},
   {"name":"Garten","name_en":"Garden","icon":"🌱"},
   {"name":"Elektro & Licht","name_en":"Electrical & Lighting","icon":"💡"},
   {"name":"Holz & Baustoffe","name_en":"Timber & Building Materials","icon":"🪵"},
-  {"name":"Bad & Sanitär","name_en":"Bathroom & Plumbing","icon":"🚿"},
-  {"name":"Aktionen","name_en":"Special Offers","icon":"🏷️"}
+  {"name":"Bad & Sanitär","name_en":"Bathroom & Plumbing","icon":"🚿"}
  ],
  "products": [
   {"name":"Streusalz 10 kg","name_en":"Road salt 10 kg","category":["Saisonal","Garten"],"price":"9,90","description":"Taut Eis und Schnee auf Wegen und Einfahrten.","description_en":"Melts ice and snow on paths and driveways.","aisle":"7","tags":["winter","eis","schnee","streuen"],"tags_en":["winter","ice","snow","grit"],"image":"streusalz-10-kg.svg","longDescription":"Taut Eis und Schnee auf Wegen, Treppen und Einfahrten.\nNicht auf Pflanzenbeeten verwenden und nach Möglichkeit sparsam dosieren.","longDescription_en":"Melts ice and snow on paths, steps and driveways.\nDo not use on plant beds and dose sparingly where possible."},
