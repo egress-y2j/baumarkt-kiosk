@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wochenbericht erstellen</title>
+<style>
+:root{--bg:#fff;--ink:#1f2a30;--mute:#58666e;--line:#c9d0d3;--soft:#eef1f2}
+@media (prefers-color-scheme:dark){:root{--bg:#182025;--ink:#eef1f2;--mute:#a4b1b8;--line:#3a4852;--soft:#25313a}}
+body{font:16px/1.5 system-ui,"Segoe UI",Arial,sans-serif;max-width:900px;margin:20px auto;padding:0 16px;background:var(--bg);color:var(--ink)}
+h1{font-size:26px;margin:0}label{display:block;margin:10px 0 3px;font-weight:600}
+input,select,textarea,button{font:inherit;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:inherit}
+textarea{width:100%;box-sizing:border-box}button{cursor:pointer;margin:12px 8px 0 0}button.p{background:#ffc400;border-color:#ffc400;color:#1f2a30;font-weight:600}button:disabled{opacity:.45}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}.mute{color:var(--mute)}.err{color:#d4372b}
+#rep{background:#fff;color:#1f2a30;border:1px solid var(--line);border-radius:8px;padding:26px 30px;margin-top:20px;font-size:14px}
+#rep h1{font-size:24px}#rep h2{font-size:16px;margin:20px 0 6px;border-bottom:2px solid #ffc400;padding-bottom:2px}
+#rep .sub{color:#58666e;margin:2px 0 8px}#rep table{border-collapse:collapse;width:100%}#rep td,#rep th{border-bottom:1px solid #dde2e4;padding:4px 8px;text-align:left;vertical-align:top}
+#rep td.n,#rep th.n{text-align:right;white-space:nowrap}#rep ul{margin:4px 0 4px 18px;padding:0}#rep .note{background:#fff8d6;border-left:4px solid #ffc400;padding:8px 12px;margin:10px 0;white-space:pre-line}
+#rep .foot{color:#58666e;font-size:12px;margin-top:20px}#rep .cm{margin:4px 0}
+@page{size:A4;margin:14mm}
+@media print{body{background:#fff;margin:0;padding:0;max-width:none}.noprint{display:none!important}#rep{border:0;padding:0;margin:0;border-radius:0}}
+</style></head><body>
+<div class="noprint">
+<h1>Wochenbericht erstellen</h1>
+<p><a href="admin.html">← zurück zur Auswertung</a></p>
+<form id="login" class="row" onsubmit="return false"><input id="em" type="email" placeholder="E-Mail" autocomplete="username"><input id="pw" type="password" placeholder="Passwort" autocomplete="current-password"><button class="p" id="lg" style="margin:0">Anmelden</button><span id="lmsg" class="err"></span></form>
+<div id="ctl" hidden>
+ <div class="row">
+  <div><label for="shop">Laden</label><select id="shop"></select></div>
+  <div><label for="per">Zeitraum</label><select id="per"><option value="lastweek">Letzte Kalenderwoche (Mo bis So)</option><option value="thisweek">Aktuelle Woche bis jetzt</option><option value="7d">Letzte 7 Tage</option><option value="custom">Eigener Zeitraum</option></select></div>
+  <div id="cust" hidden><label for="d1">Von</label><input type="date" id="d1"> <label for="d2" style="display:inline">bis</label> <input type="date" id="d2"></div>
+ </div>
+ <label for="note">Persönliche Anmerkung (erscheint im Bericht, optional)</label><textarea id="note" rows="3" placeholder="z. B. Besonderheiten der Woche, Dank, Hinweise"></textarea>
+ <label for="rec">Empfehlung / nächste Schritte (optional)</label><textarea id="rec" rows="3" placeholder="z. B. Suchbegriff „Tapete“ ins Sortiment aufnehmen oder als Schlagwort ergänzen"></textarea>
+ <button class="p" id="go">Bericht erstellen</button><button id="pr" disabled>Als PDF speichern / Drucken</button><span id="msg" class="mute"></span>
+</div>
+</div>
+<div id="rep" hidden></div>
+<div id="mailbox" class="noprint" hidden><h2>E-Mail-Text</h2><label for="subj">Betreff</label><input id="subj" style="width:100%;box-sizing:border-box"><label for="mailtxt">Text</label><textarea id="mailtxt" rows="16"></textarea><button class="p" id="cp">Text kopieren</button><span id="cpm" class="mute"></span><p class="mute">Den Bericht speicherst du mit „Als PDF speichern / Drucken“ und hängst ihn an die E-Mail an.</p></div>
+<script>
+var SB_URL="https://kjoqtccecospahscayrp.supabase.co",SB_KEY="sb_publishable_tGsDv7OUflNwMVX0c46p6g_u7V8-pfT",TOK=null,NOPV=false;
+var $=function(i){return document.getElementById(i)};
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function get(p){return fetch(SB_URL+"/rest/v1/"+p,{headers:{apikey:SB_KEY,Authorization:"Bearer "+TOK}}).then(function(r){if(r.status===401){out();throw 0}if(!r.ok){var e=new Error("HTTP "+r.status);e.code=r.status;throw e}return r.json()})}
+function pageAll(p){var o=[];function n(off){return get(p+"&limit=1000&offset="+off).then(function(a){o=o.concat(a);return a.length===1000?n(off+1000):o})}return n(0)}
+function out(){TOK=null;try{sessionStorage.removeItem("tok")}catch(e){}$("ctl").hidden=true;$("login").hidden=false}
+function login(){$("lmsg").textContent="";fetch(SB_URL+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SB_KEY,"Content-Type":"application/json"},body:JSON.stringify({email:$("em").value.trim(),password:$("pw").value})})
+ .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j}})}).then(function(x){if(!x.ok||!x.j.access_token){$("lmsg").textContent="Anmeldung fehlgeschlagen.";return}TOK=x.j.access_token;try{sessionStorage.setItem("tok",TOK)}catch(e){}$("pw").value="";init()}).catch(function(){$("lmsg").textContent="Server nicht erreichbar."})}
+function init(){get("devices?select=shop&order=shop").then(function(a){var s={};a.forEach(function(r){s[r.shop]=1});var k=Object.keys(s);
+  $("shop").innerHTML=k.map(function(x){return '<option>'+esc(x)+'</option>'}).join("")||'<option value="">(keine Läden)</option>';$("login").hidden=true;$("ctl").hidden=false})
+ .catch(function(e){if(e!==0)$("lmsg").textContent="Daten konnten nicht geladen werden ("+(e&&e.code||"?")+")."})}
+function fd(d){return d.toLocaleDateString("de-AT",{day:"2-digit",month:"2-digit",year:"numeric"})}
+function fdt(d){return d.toLocaleDateString("de-AT",{day:"2-digit",month:"2-digit"})}
+function kw(d){var t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())),n=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-n);var y=new Date(Date.UTC(t.getUTCFullYear(),0,1));return Math.ceil(((t-y)/86400000+1)/7)}
+function mon(d){var x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return x}
+function period(){var m=$("per").value,now=new Date(),f,t;
+ if(m==="lastweek"){t=mon(now);f=new Date(t);f.setDate(f.getDate()-7)}
+ else if(m==="thisweek"){f=mon(now);t=now}
+ else if(m==="7d"){t=now;f=new Date(now-7*86400000)}
+ else{if(!$("d1").value||!$("d2").value)return null;f=new Date($("d1").value+"T00:00:00");t=new Date($("d2").value+"T00:00:00");t.setDate(t.getDate()+1);if(t<=f)return null}
+ var len=t-f;return {m:m,from:f,to:t,pf:new Date(f-len),pt:f}}
+function label(P){var e=new Date(P.to-1);return (P.m==="lastweek"||P.m==="thisweek")?"KW "+kw(P.from)+" ("+fdt(P.from)+" bis "+fd(e)+")":fd(P.from)+" bis "+fd(e)}
+function tops(a){var m={};a.forEach(function(x){m[x]=(m[x]||0)+1});return Object.keys(m).map(function(k){return [k,m[k]]}).sort(function(x,y){return y[1]-x[1]||x[0].localeCompare(y[0])}).slice(0,10)}
+function stats(D,a,b){var inr=function(r){var t=new Date(r.occurred_at);return t>=a&&t<b},fb=D.fb.filter(inr),se=D.se.filter(inr),pv=D.pv.filter(inr),nl=D.nl.filter(inr);
+ var rt=function(k){var c=[0,0,0];fb.forEach(function(r){if(r[k]!=null)c[r[k]]++});return c},nn=se.filter(function(r){return r.results===0});
+ return {fb:fb,n:fb.length,vis:rt("rating_visit"),rng:rt("rating_range"),srv:rt("rating_service"),se:se.length,none:nn.length,topS:tops(se.map(function(r){return r.term})),topN:tops(nn.map(function(r){return r.term})),pv:pv.length,topP:tops(pv.map(function(r){return r.product})),nl:nl.length}}
+function pc(c){var n=c[0]+c[1]+c[2];return n?c[2]/n:null}
+function pcs(v){return v==null?"–":Math.round(v*100)+" %"}
+function dl(a,b,pct){if(a==null||b==null)return "–";var d=pct?Math.round((a-b)*100):a-b;if(d===0)return "±0"+(pct?" Pp":"");return (d>0?"▲ +":"▼ ")+d+(pct?" Pp":"")}
+function age(d){return (Date.now()-new Date(d.last_seen))/60000}
+function ago(t){if(!t)return "–";var m=Math.round((Date.now()-new Date(t))/60000);return m<1?"gerade eben":m<60?"vor "+m+" Min.":m<1440?"vor "+Math.round(m/60)+" Std.":"vor "+Math.round(m/1440)+" Tagen"}
+function summary(c,p,devs){var L=[],v=c.vis,n=v[0]+v[1]+v[2];
+ L.push(c.n?c.n+(c.n===1?" Feedback":" Feedbacks")+" abgegeben (Vorperiode: "+p.n+").":"Im Zeitraum wurde kein Feedback abgegeben (Vorperiode: "+p.n+").");
+ if(n)L.push(Math.round(v[2]*100/n)+" % der Bewertungen zur Gesamtzufriedenheit waren positiv, "+Math.round(v[0]*100/n)+" % negativ.");
+ L.push(c.se?"Kunden haben "+c.se+" Mal gesucht, davon "+c.none+" Mal ohne Treffer."+(c.topN.length?" Häufigste Suche ohne Treffer: „"+c.topN[0][0]+"“ ("+c.topN[0][1]+" Mal). Das kann auf eine Sortimentslücke oder fehlende Schlagwörter hinweisen.":""):"Es gab keine Suchanfragen.");
+ if(c.topP.length)L.push("Meistgeklicktes Produkt: „"+c.topP[0][0]+"“ ("+c.topP[0][1]+" Klicks).");
+ if(c.nl)L.push(c.nl+(c.nl===1?" Newsletter-Anmeldung.":" Newsletter-Anmeldungen."));
+ var off=devs.filter(function(d){return age(d)>=30});
+ L.push(off.length?"Achtung: "+off.map(function(d){return d.device}).join(", ")+(off.length===1?" hat":" haben")+" sich zuletzt vor mehr als 30 Minuten gemeldet.":devs.length?"Alle Tablets haben sich innerhalb der letzten 30 Minuten gemeldet.":"Für diesen Laden sind keine Tablets registriert.");
+ return L}
+function make(){var shop=$("shop").value,P=period();if(!shop){$("msg").textContent="Kein Laden ausgewählt.";return}if(!P){$("msg").textContent="Bitte einen gültigen Zeitraum wählen.";return}
+ $("go").disabled=true;$("msg").textContent="Daten werden geladen …";NOPV=false;
+ var q="shop=eq."+encodeURIComponent(shop)+"&occurred_at=gte."+encodeURIComponent(P.pf.toISOString())+"&occurred_at=lt."+encodeURIComponent(P.to.toISOString())+"&order=occurred_at.asc,id.asc";
+ Promise.all([pageAll("feedback?select=occurred_at,device,rating_visit,rating_range,rating_service,comment_visit,comment_range,comment_service,comment_other&"+q),
+  pageAll("searches?select=occurred_at,term,results&"+q),
+  pageAll("product_views?select=occurred_at,product&"+q).catch(function(e){if(e&&e.code===404){NOPV=true;return []}throw e}),
+  pageAll("newsletter?select=occurred_at&"+q),
+  get("devices?select=*&shop=eq."+encodeURIComponent(shop)+"&order=device")])
+ .then(function(r){var D={fb:r[0],se:r[1],pv:r[2],nl:r[3]},devs=r[4],c=stats(D,P.from,P.to),p=stats(D,P.pf,P.pt);render(shop,P,c,p,devs);$("msg").textContent="";$("go").disabled=false;$("pr").disabled=false})
+ .catch(function(e){$("go").disabled=false;if(e!==0)$("msg").innerHTML='<span class="err">Fehler beim Laden ('+esc(e&&e.code||e&&e.message||"?")+').</span>'})}
+function render(shop,P,c,p,devs){
+ var lab=label(P),S=summary(c,p,devs),note=$("note").value.trim(),rec=$("rec").value.trim();
+ var KP=[["Feedbacks",c.n,p.n,0],["Positiv: Gesamtzufriedenheit",pc(c.vis),pc(p.vis),1],["Positiv: Produktauswahl",pc(c.rng),pc(p.rng),1],["Positiv: Service",pc(c.srv),pc(p.srv),1],["Produktklicks",NOPV?null:c.pv,NOPV?null:p.pv,0],["Suchanfragen",c.se,p.se,0],["Suchen ohne Treffer",c.none,p.none,0],["Newsletter-Anmeldungen",c.nl,p.nl,0]];
+ var f=function(v,pct){return v==null?"–":pct?pcs(v):v};
+ var h='<h1>Wochenbericht Kiosk</h1><p class="sub"><b>'+esc(shop)+'</b> · '+esc(lab)+'</p>';
+ h+='<h2>Kurzfazit</h2><ul>'+S.map(function(x){return '<li>'+esc(x)+'</li>'}).join("")+'</ul>';
+ if(note)h+='<div class="note"><b>Anmerkung:</b> '+esc(note)+'</div>';
+ h+='<h2>Kennzahlen</h2><table><tr><th>Kennzahl</th><th class="n">Zeitraum</th><th class="n">Vorperiode</th><th class="n">Veränderung</th></tr>'+KP.map(function(k){return '<tr><td>'+k[0]+'</td><td class="n">'+f(k[1],k[3])+'</td><td class="n">'+f(k[2],k[3])+'</td><td class="n">'+dl(k[1],k[2],k[3])+'</td></tr>'}).join("")+'</table>';
+ h+='<h2>Bewertungen</h2><table><tr><th>Frage</th><th class="n">🙂 gut</th><th class="n">😐 geht so</th><th class="n">🙁 schlecht</th><th class="n">Antworten</th></tr>'+[["Gesamtzufriedenheit",c.vis],["Produktauswahl",c.rng],["Service",c.srv]].map(function(x){var v=x[1];return '<tr><td>'+x[0]+'</td><td class="n">'+v[2]+'</td><td class="n">'+v[1]+'</td><td class="n">'+v[0]+'</td><td class="n">'+(v[0]+v[1]+v[2])+'</td></tr>'}).join("")+'</table>';
+ var cm=c.fb.filter(function(r){return r.comment_visit||r.comment_range||r.comment_service||r.comment_other}).slice(-40).reverse();
+ h+='<h2>Kommentare der Kunden ('+cm.length+')</h2>';
+ h+=cm.length?cm.map(function(r){var t=[];[["comment_visit","Besuch"],["comment_range","Auswahl"],["comment_service","Service"],["comment_other","Sonstiges"]].forEach(function(k){if(r[k[0]])t.push("<b>"+k[1]+":</b> "+esc(r[k[0]]))});return '<p class="cm"><span style="color:#58666e">'+fdt(new Date(r.occurred_at))+'</span> '+t.join(" · ")+'</p>'}).join(""):'<p>Keine Kommentare im Zeitraum.</p>';
+ var tb=function(a,u){return a.length?'<table>'+a.map(function(x,i){return '<tr><td>'+(i+1)+'. '+esc(x[0])+'</td><td class="n">'+x[1]+' '+u+'</td></tr>'}).join("")+'</table>':'<p>–</p>'};
+ h+='<h2>Beliebteste Produkte</h2>'+(NOPV?'<p>Produktklicks sind noch nicht eingerichtet.</p>':tb(c.topP,"Klicks"));
+ h+='<h2>Häufigste Suchen</h2>'+tb(c.topS,"Mal")+'<h2>Suchen ohne Treffer</h2>'+tb(c.topN,"Mal");
+ h+='<h2>Tablets (Stand: '+new Date().toLocaleString("de-AT",{dateStyle:"short",timeStyle:"short"})+')</h2>'+(devs.length?'<table><tr><th>Gerät</th><th>Status</th><th>Zuletzt gemeldet</th><th>Letzte Nutzung</th><th>Version</th><th class="n">Akku</th></tr>'+devs.map(function(d){var m=age(d);return '<tr><td>'+esc(d.device)+'</td><td>'+(m<10?"online":m<30?"verspätet":"offline")+'</td><td>'+ago(d.last_seen)+'</td><td>'+ago(d.last_touch)+'</td><td>'+esc(d.app_version)+'</td><td class="n">'+(d.battery==null?"–":d.battery+" %")+'</td></tr>'}).join("")+'</table>':'<p>–</p>');
+ if(rec)h+='<h2>Empfehlung / nächste Schritte</h2><div class="note">'+esc(rec)+'</div>';
+ h+='<p class="foot">Erstellt am '+fd(new Date())+'. Die Zahlen stammen aus den Daten der Kiosk-Tablets. Suchbegriffe und Produktklicks werden anonym erfasst. Die Vorperiode ist der Zeitraum gleicher Länge direkt davor.</p>';
+ $("rep").innerHTML=h;$("rep").hidden=false;
+ var T=["Guten Tag,","","anbei der Kiosk-Bericht für "+shop+", "+lab+".","","Kurzfazit:"].concat(S.map(function(x){return "- "+x})),L=function(a,u){return a.length?a.slice(0,5).map(function(x,i){return "  "+(i+1)+". "+x[0]+" ("+x[1]+" "+u+")"}):["  –"]};
+ T.push("","Kennzahlen (Vorperiode in Klammern):");KP.forEach(function(k){T.push("- "+k[0]+": "+f(k[1],k[3])+" ("+f(k[2],k[3])+")")});
+ if(!NOPV)T.push("","Beliebteste Produkte:");if(!NOPV)T=T.concat(L(c.topP,"Klicks"));
+ T.push("","Häufigste Suchen:");T=T.concat(L(c.topS,"Mal"));T.push("","Suchen ohne Treffer:");T=T.concat(L(c.topN,"Mal"));
+ if(note)T.push("","Anmerkung: "+note);if(rec)T.push("","Empfehlung: "+rec);
+ T.push("","Den ausführlichen Bericht finden Sie im Anhang (PDF).","","Freundliche Grüße","[Dein Name]");
+ $("subj").value="Wochenbericht Kiosk – "+shop+" – "+lab;$("mailtxt").value=T.join("\n");$("mailbox").hidden=false;$("rep").scrollIntoView()}
+$("lg").onclick=login;$("go").onclick=make;$("pr").onclick=function(){window.print()};
+$("per").onchange=function(){$("cust").hidden=$("per").value!=="custom"};
+$("cp").onclick=function(){var t=$("mailtxt").value;var ok=function(){$("cpm").textContent="Kopiert."};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(ok,function(){$("mailtxt").select();document.execCommand("copy");ok()})}else{$("mailtxt").select();document.execCommand("copy");ok()}};
+try{TOK=sessionStorage.getItem("tok")}catch(e){}if(TOK)init();
+</script></body></html>
