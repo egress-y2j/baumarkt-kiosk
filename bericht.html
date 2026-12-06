@@ -30,12 +30,14 @@ textarea{width:100%;box-sizing:border-box}button{cursor:pointer;margin:12px 8px 
  <label for="note">Persönliche Anmerkung (erscheint im Bericht, optional)</label><textarea id="note" rows="3" placeholder="z. B. Besonderheiten der Woche, Dank, Hinweise"></textarea>
  <label for="rec">Empfehlung / nächste Schritte (optional)</label><textarea id="rec" rows="3" placeholder="z. B. Suchbegriff „Tapete“ ins Sortiment aufnehmen oder als Schlagwort ergänzen"></textarea>
  <button class="p" id="go">Bericht erstellen</button><button id="pr" disabled>Als PDF speichern / Drucken</button><span id="msg" class="mute"></span>
+ <p id="hint" class="mute" style="margin:8px 0 0"></p>
+ <div id="sumbox" hidden><label for="sum">Kurzfazit bearbeiten (eine Zeile = ein Punkt, die Vorschau unten aktualisiert sich sofort)</label><textarea id="sum" rows="7"></textarea><button id="rs">Automatisches Kurzfazit wiederherstellen</button></div>
 </div>
 </div>
 <div id="rep" hidden></div>
 <div id="mailbox" class="noprint" hidden><h2>E-Mail-Text</h2><label for="subj">Betreff</label><input id="subj" style="width:100%;box-sizing:border-box"><label for="mailtxt">Text</label><textarea id="mailtxt" rows="16"></textarea><button class="p" id="cp">Text kopieren</button><span id="cpm" class="mute"></span><p class="mute">Den Bericht speicherst du mit „Als PDF speichern / Drucken“ und hängst ihn an die E-Mail an.</p></div>
 <script>
-var SB_URL="https://kjoqtccecospahscayrp.supabase.co",SB_KEY="sb_publishable_tGsDv7OUflNwMVX0c46p6g_u7V8-pfT",TOK=null,NOPV=false;
+var SB_URL="https://kjoqtccecospahscayrp.supabase.co",SB_KEY="sb_publishable_tGsDv7OUflNwMVX0c46p6g_u7V8-pfT",TOK=null,NOPV=false,CUR=null,AUTO="";
 var $=function(i){return document.getElementById(i)};
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function get(p){return fetch(SB_URL+"/rest/v1/"+p,{headers:{apikey:SB_KEY,Authorization:"Bearer "+TOK}}).then(function(r){if(r.status===401){out();throw 0}if(!r.ok){var e=new Error("HTTP "+r.status);e.code=r.status;throw e}return r.json()})}
@@ -66,15 +68,14 @@ function pcs(v){return v==null?"–":Math.round(v*100)+" %"}
 function dl(a,b,pct){if(a==null||b==null)return "–";var d=pct?Math.round((a-b)*100):a-b;if(d===0)return "±0"+(pct?" Pp":"");return (d>0?"▲ +":"▼ ")+d+(pct?" Pp":"")}
 function age(d){return (Date.now()-new Date(d.last_seen))/60000}
 function ago(t){if(!t)return "–";var m=Math.round((Date.now()-new Date(t))/60000);return m<1?"gerade eben":m<60?"vor "+m+" Min.":m<1440?"vor "+Math.round(m/60)+" Std.":"vor "+Math.round(m/1440)+" Tagen"}
-function summary(c,p,devs){var L=[],v=c.vis,n=v[0]+v[1]+v[2];
+function summary(c,p){var L=[],v=c.vis,n=v[0]+v[1]+v[2];
  L.push(c.n?c.n+(c.n===1?" Feedback":" Feedbacks")+" abgegeben (Vorperiode: "+p.n+").":"Im Zeitraum wurde kein Feedback abgegeben (Vorperiode: "+p.n+").");
  if(n)L.push(Math.round(v[2]*100/n)+" % der Bewertungen zur Gesamtzufriedenheit waren positiv, "+Math.round(v[0]*100/n)+" % negativ.");
  L.push(c.se?"Kunden haben "+c.se+" Mal gesucht, davon "+c.none+" Mal ohne Treffer."+(c.topN.length?" Häufigste Suche ohne Treffer: „"+c.topN[0][0]+"“ ("+c.topN[0][1]+" Mal). Das kann auf eine Sortimentslücke oder fehlende Schlagwörter hinweisen.":""):"Es gab keine Suchanfragen.");
  if(c.topP.length)L.push("Meistgeklicktes Produkt: „"+c.topP[0][0]+"“ ("+c.topP[0][1]+" Klicks).");
  if(c.nl)L.push(c.nl+(c.nl===1?" Newsletter-Anmeldung.":" Newsletter-Anmeldungen."));
- var off=devs.filter(function(d){return age(d)>=30});
- L.push(off.length?"Achtung: "+off.map(function(d){return d.device}).join(", ")+(off.length===1?" hat":" haben")+" sich zuletzt vor mehr als 30 Minuten gemeldet.":devs.length?"Alle Tablets haben sich innerhalb der letzten 30 Minuten gemeldet.":"Für diesen Laden sind keine Tablets registriert.");
  return L}
+function hint(devs){var off=devs.filter(function(d){return age(d)>=30});$("hint").textContent=off.length?"Nur für dich (steht nicht im Bericht): "+off.map(function(d){return d.device}).join(", ")+(off.length===1?" hat":" haben")+" sich zuletzt vor mehr als 30 Minuten gemeldet.":""}
 function make(){var shop=$("shop").value,P=period();if(!shop){$("msg").textContent="Kein Laden ausgewählt.";return}if(!P){$("msg").textContent="Bitte einen gültigen Zeitraum wählen.";return}
  $("go").disabled=true;$("msg").textContent="Daten werden geladen …";NOPV=false;
  var q="shop=eq."+encodeURIComponent(shop)+"&occurred_at=gte."+encodeURIComponent(P.pf.toISOString())+"&occurred_at=lt."+encodeURIComponent(P.to.toISOString())+"&order=occurred_at.asc,id.asc";
@@ -83,10 +84,12 @@ function make(){var shop=$("shop").value,P=period();if(!shop){$("msg").textConte
   pageAll("product_views?select=occurred_at,product&"+q).catch(function(e){if(e&&e.code===404){NOPV=true;return []}throw e}),
   pageAll("newsletter?select=occurred_at&"+q),
   get("devices?select=*&shop=eq."+encodeURIComponent(shop)+"&order=device")])
- .then(function(r){var D={fb:r[0],se:r[1],pv:r[2],nl:r[3]},devs=r[4],c=stats(D,P.from,P.to),p=stats(D,P.pf,P.pt);render(shop,P,c,p,devs);$("msg").textContent="";$("go").disabled=false;$("pr").disabled=false})
+ .then(function(r){var D={fb:r[0],se:r[1],pv:r[2],nl:r[3]},devs=r[4],c=stats(D,P.from,P.to),p=stats(D,P.pf,P.pt);var auto=summary(c,p).join("\n"),ed=$("sum").value&&$("sum").value!==AUTO;
+   if(!ed||confirm("Das bearbeitete Kurzfazit wird durch das neue automatische ersetzt.\nOK = ersetzen, Abbrechen = eigenen Text behalten."))$("sum").value=auto;
+   AUTO=auto;CUR={shop:shop,P:P,c:c,p:p};$("sumbox").hidden=false;hint(devs);draw();$("sumbox").scrollIntoView();$("msg").textContent="";$("go").disabled=false;$("pr").disabled=false})
  .catch(function(e){$("go").disabled=false;if(e!==0)$("msg").innerHTML='<span class="err">Fehler beim Laden ('+esc(e&&e.code||e&&e.message||"?")+').</span>'})}
-function render(shop,P,c,p,devs){
- var lab=label(P),S=summary(c,p,devs),note=$("note").value.trim(),rec=$("rec").value.trim();
+function draw(){if(!CUR)return;var shop=CUR.shop,P=CUR.P,c=CUR.c,p=CUR.p;
+ var lab=label(P),S=$("sum").value.split("\n").map(function(x){return x.trim()}).filter(Boolean),note=$("note").value.trim(),rec=$("rec").value.trim();
  var KP=[["Feedbacks",c.n,p.n,0],["Positiv: Gesamtzufriedenheit",pc(c.vis),pc(p.vis),1],["Positiv: Produktauswahl",pc(c.rng),pc(p.rng),1],["Positiv: Service",pc(c.srv),pc(p.srv),1],["Produktklicks",NOPV?null:c.pv,NOPV?null:p.pv,0],["Suchanfragen",c.se,p.se,0],["Suchen ohne Treffer",c.none,p.none,0],["Newsletter-Anmeldungen",c.nl,p.nl,0]];
  var f=function(v,pct){return v==null?"–":pct?pcs(v):v};
  var h='<h1>Wochenbericht Kiosk</h1><p class="sub"><b>'+esc(shop)+'</b> · '+esc(lab)+'</p>';
@@ -96,12 +99,11 @@ function render(shop,P,c,p,devs){
  h+='<h2>Bewertungen</h2><table><tr><th>Frage</th><th class="n">🙂 gut</th><th class="n">😐 geht so</th><th class="n">🙁 schlecht</th><th class="n">Antworten</th></tr>'+[["Gesamtzufriedenheit",c.vis],["Produktauswahl",c.rng],["Service",c.srv]].map(function(x){var v=x[1];return '<tr><td>'+x[0]+'</td><td class="n">'+v[2]+'</td><td class="n">'+v[1]+'</td><td class="n">'+v[0]+'</td><td class="n">'+(v[0]+v[1]+v[2])+'</td></tr>'}).join("")+'</table>';
  var cm=c.fb.filter(function(r){return r.comment_visit||r.comment_range||r.comment_service||r.comment_other}).slice(-40).reverse();
  h+='<h2>Kommentare der Kunden ('+cm.length+')</h2>';
- h+=cm.length?cm.map(function(r){var t=[];[["comment_visit","Besuch"],["comment_range","Auswahl"],["comment_service","Service"],["comment_other","Sonstiges"]].forEach(function(k){if(r[k[0]])t.push("<b>"+k[1]+":</b> "+esc(r[k[0]]))});return '<p class="cm"><span style="color:#58666e">'+fdt(new Date(r.occurred_at))+'</span> '+t.join(" · ")+'</p>'}).join(""):'<p>Keine Kommentare im Zeitraum.</p>';
+ h+=cm.length?cm.map(function(r){var t=[];[["comment_visit","Besuch"],["comment_range","Auswahl"],["comment_service","Service"],["comment_other","Sonstiges"]].forEach(function(k){if(r[k[0]])t.push("<b>"+k[1]+":</b> "+esc(r[k[0]]))});return '<p class="cm"><span style="color:#58666e">'+new Date(r.occurred_at).toLocaleString("de-AT",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+' Uhr</span> '+t.join(" · ")+'</p>'}).join(""):'<p>Keine Kommentare im Zeitraum.</p>';
  var tb=function(a,u){return a.length?'<table>'+a.map(function(x,i){return '<tr><td>'+(i+1)+'. '+esc(x[0])+'</td><td class="n">'+x[1]+' '+u+'</td></tr>'}).join("")+'</table>':'<p>–</p>'};
  h+='<h2>Beliebteste Produkte</h2>'+(NOPV?'<p>Produktklicks sind noch nicht eingerichtet.</p>':tb(c.topP,"Klicks"));
  h+='<h2>Häufigste Suchen</h2>'+tb(c.topS,"Mal")+'<h2>Suchen ohne Treffer</h2>'+tb(c.topN,"Mal");
- h+='<h2>Tablets (Stand: '+new Date().toLocaleString("de-AT",{dateStyle:"short",timeStyle:"short"})+')</h2>'+(devs.length?'<table><tr><th>Gerät</th><th>Status</th><th>Zuletzt gemeldet</th><th>Letzte Nutzung</th><th>Version</th><th class="n">Akku</th></tr>'+devs.map(function(d){var m=age(d);return '<tr><td>'+esc(d.device)+'</td><td>'+(m<10?"online":m<30?"verspätet":"offline")+'</td><td>'+ago(d.last_seen)+'</td><td>'+ago(d.last_touch)+'</td><td>'+esc(d.app_version)+'</td><td class="n">'+(d.battery==null?"–":d.battery+" %")+'</td></tr>'}).join("")+'</table>':'<p>–</p>');
- if(rec)h+='<h2>Empfehlung / nächste Schritte</h2><div class="note">'+esc(rec)+'</div>';
+  if(rec)h+='<h2>Empfehlung / nächste Schritte</h2><div class="note">'+esc(rec)+'</div>';
  h+='<p class="foot">Erstellt am '+fd(new Date())+'. Die Zahlen stammen aus den Daten der Kiosk-Tablets. Suchbegriffe und Produktklicks werden anonym erfasst. Die Vorperiode ist der Zeitraum gleicher Länge direkt davor.</p>';
  $("rep").innerHTML=h;$("rep").hidden=false;
  var T=["Guten Tag,","","anbei der Kiosk-Bericht für "+shop+", "+lab+".","","Kurzfazit:"].concat(S.map(function(x){return "- "+x})),L=function(a,u){return a.length?a.slice(0,5).map(function(x,i){return "  "+(i+1)+". "+x[0]+" ("+x[1]+" "+u+")"}):["  –"]};
@@ -110,7 +112,9 @@ function render(shop,P,c,p,devs){
  T.push("","Häufigste Suchen:");T=T.concat(L(c.topS,"Mal"));T.push("","Suchen ohne Treffer:");T=T.concat(L(c.topN,"Mal"));
  if(note)T.push("","Anmerkung: "+note);if(rec)T.push("","Empfehlung: "+rec);
  T.push("","Den ausführlichen Bericht finden Sie im Anhang (PDF).","","Freundliche Grüße","[Dein Name]");
- $("subj").value="Wochenbericht Kiosk – "+shop+" – "+lab;$("mailtxt").value=T.join("\n");$("mailbox").hidden=false;$("rep").scrollIntoView()}
+ $("subj").value="Wochenbericht Kiosk – "+shop+" – "+lab;$("mailtxt").value=T.join("\n");$("mailbox").hidden=false}
+["sum","note","rec"].forEach(function(i){$(i).addEventListener("input",draw)});
+$("rs").onclick=function(){if(CUR){$("sum").value=AUTO;draw()}};
 $("lg").onclick=login;$("go").onclick=make;$("pr").onclick=function(){window.print()};
 $("per").onchange=function(){$("cust").hidden=$("per").value!=="custom"};
 $("cp").onclick=function(){var t=$("mailtxt").value;var ok=function(){$("cpm").textContent="Kopiert."};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(ok,function(){$("mailtxt").select();document.execCommand("copy");ok()})}else{$("mailtxt").select();document.execCommand("copy");ok()}};
